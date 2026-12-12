@@ -196,7 +196,7 @@ def main():
 
     final_video = concatenate_videoclips(clips, method="compose")
     final_video = final_video.with_audio(CompositeAudioClip(audio_tracks))
-    final_video.write_videofile("output.mp4", fps=FPS, codec="libx264", audio_codec="aac", logger=None)
+    final_video.write_videofile("output.mp4", fps=FPS, codec="libx264", audio_codec="aac", logger=bar)
     print("Rendered output.mp4 successfully.")
 
 if __name__ == "__main__":
