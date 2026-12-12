@@ -186,7 +186,8 @@ def main():
 
     def bgm_fn(t):
         beat_pos = (t * 2.2) % 1.0
-        note = np.where((t * 2.2).astype(int) % 2 == 0, 196.0, 246.94)
+        t_arr = np.asarray(t, dtype=float)
+        note = np.where((t_arr * 2.2).astype(int) % 2 == 0, 196.0, 246.94)
         env = np.exp(-beat_pos * 9.0) * 0.06
         val = env * np.sin(2 * np.pi * note * t)
         return np.column_stack([val, val])
