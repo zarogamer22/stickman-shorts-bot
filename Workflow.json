@@ -1,0 +1,556 @@
+{
+  "97": {
+    "inputs": {
+      "image": "Curly-Haired Teen in Bedroom.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Load Image",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.45"
+    }
+  },
+  "165": {
+    "inputs": {
+      "width": 480,
+      "height": 832,
+      "length": [
+        "194",
+        1
+      ],
+      "batch_size": 1,
+      "positive": [
+        "171",
+        0
+      ],
+      "negative": [
+        "168",
+        0
+      ],
+      "vae": [
+        "173",
+        0
+      ],
+      "start_image": [
+        "97",
+        0
+      ]
+    },
+    "class_type": "WanImageToVideo",
+    "_meta": {
+      "title": "WanImageToVideo",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.45"
+    }
+  },
+  "166": {
+    "inputs": {
+      "fps": [
+        "193",
+        0
+      ],
+      "bit_depth": 8,
+      "color_space": "sRGB",
+      "chroma_subsampling": "auto",
+      "codec": "none",
+      "images": [
+        "170",
+        0
+      ]
+    },
+    "class_type": "CreateVideo",
+    "_meta": {
+      "title": "Create Video",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.45"
+    }
+  },
+  "167": {
+    "inputs": {
+      "shift": 5.000000000000001,
+      "model": [
+        "186",
+        0
+      ]
+    },
+    "class_type": "ModelSamplingSD3",
+    "_meta": {
+      "title": "ModelSamplingSD3",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.45"
+    }
+  },
+  "168": {
+    "inputs": {
+      "text": "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走",
+      "clip": [
+        "174",
+        0
+      ]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "CLIP Text Encode (Negative Prompt)",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.45"
+    }
+  },
+  "169": {
+    "inputs": {
+      "value": 4
+    },
+    "class_type": "PrimitiveInt",
+    "_meta": {
+      "title": "Int (Steps)",
+      "cnr_id": "comfy-core",
+      "ver": "0.13.0"
+    }
+  },
+  "170": {
+    "inputs": {
+      "samples": [
+        "182",
+        0
+      ],
+      "vae": [
+        "173",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "VAE Decode",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.45"
+    }
+  },
+  "171": {
+    "inputs": {
+      "text": "Dan in his bedroom reacting naturally.",
+      "clip": [
+        "174",
+        0
+      ]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "CLIP Text Encode (Positive Prompt)",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.45"
+    }
+  },
+  "172": {
+    "inputs": {
+      "value": true
+    },
+    "class_type": "PrimitiveBoolean",
+    "_meta": {
+      "title": "Enable 4steps LoRA?",
+      "cnr_id": "comfy-core",
+      "ver": "0.13.0"
+    }
+  },
+  "173": {
+    "inputs": {
+      "vae_name": "wan_2.1_vae.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "Load VAE",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.45"
+    }
+  },
+  "174": {
+    "inputs": {
+      "clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "type": "wan",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "Load CLIP",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.45"
+    }
+  },
+  "177": {
+    "inputs": {
+      "value": 2
+    },
+    "class_type": "PrimitiveInt",
+    "_meta": {
+      "title": "Int (split_step)",
+      "cnr_id": "comfy-core",
+      "ver": "0.13.0"
+    }
+  },
+  "178": {
+    "inputs": {
+      "value": 3.5
+    },
+    "class_type": "PrimitiveFloat",
+    "_meta": {
+      "title": "Float (CFG)",
+      "cnr_id": "comfy-core",
+      "ver": "0.13.0"
+    }
+  },
+  "179": {
+    "inputs": {
+      "lora_name": "wan2.2_i2v_A14b_low_noise_lora_rank64_lightx2v_4step_1022.safetensors",
+      "strength_model": 1.0000000000000002,
+      "model": [
+        "195",
+        0
+      ]
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "Load LoRA",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.49"
+    }
+  },
+  "180": {
+    "inputs": {
+      "lora_name": "wan2.2_i2v_A14b_high_noise_lora_rank64_lightx2v_4step_1022.safetensors",
+      "strength_model": 1.0000000000000002,
+      "model": [
+        "196",
+        0
+      ]
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "Load LoRA",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.49"
+    }
+  },
+  "181": {
+    "inputs": {
+      "add_noise": "enable",
+      "noise_seed": 1023316164605472,
+      "steps": [
+        "188",
+        0
+      ],
+      "cfg": [
+        "189",
+        0
+      ],
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "start_at_step": 0,
+      "end_at_step": [
+        "187",
+        0
+      ],
+      "return_with_leftover_noise": "enable",
+      "model": [
+        "167",
+        0
+      ],
+      "positive": [
+        "165",
+        0
+      ],
+      "negative": [
+        "165",
+        1
+      ],
+      "latent_image": [
+        "165",
+        2
+      ]
+    },
+    "class_type": "KSamplerAdvanced",
+    "_meta": {
+      "title": "KSampler (Advanced)",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.45"
+    }
+  },
+  "182": {
+    "inputs": {
+      "add_noise": "disable",
+      "noise_seed": 0,
+      "steps": [
+        "188",
+        0
+      ],
+      "cfg": [
+        "189",
+        0
+      ],
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "start_at_step": [
+        "187",
+        0
+      ],
+      "end_at_step": [
+        "188",
+        0
+      ],
+      "return_with_leftover_noise": "disable",
+      "model": [
+        "190",
+        0
+      ],
+      "positive": [
+        "165",
+        0
+      ],
+      "negative": [
+        "165",
+        1
+      ],
+      "latent_image": [
+        "181",
+        0
+      ]
+    },
+    "class_type": "KSamplerAdvanced",
+    "_meta": {
+      "title": "KSampler (Advanced)",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.45"
+    }
+  },
+  "183": {
+    "inputs": {
+      "value": 1
+    },
+    "class_type": "PrimitiveFloat",
+    "_meta": {
+      "title": "Float (CFG)",
+      "cnr_id": "comfy-core",
+      "ver": "0.13.0"
+    }
+  },
+  "184": {
+    "inputs": {
+      "value": 2
+    },
+    "class_type": "PrimitiveInt",
+    "_meta": {
+      "title": "Int (split_step)",
+      "cnr_id": "comfy-core",
+      "ver": "0.13.0"
+    }
+  },
+  "185": {
+    "inputs": {
+      "value": 4
+    },
+    "class_type": "PrimitiveInt",
+    "_meta": {
+      "title": "Int (Steps)",
+      "cnr_id": "comfy-core",
+      "ver": "0.13.0"
+    }
+  },
+  "186": {
+    "inputs": {
+      "switch": [
+        "172",
+        0
+      ],
+      "on_false": [
+        "196",
+        0
+      ],
+      "on_true": [
+        "180",
+        0
+      ]
+    },
+    "class_type": "ComfySwitchNode",
+    "_meta": {
+      "title": "Switch (Model)",
+      "cnr_id": "comfy-core",
+      "ver": "0.13.0"
+    }
+  },
+  "187": {
+    "inputs": {
+      "switch": [
+        "172",
+        0
+      ],
+      "on_false": [
+        "177",
+        0
+      ],
+      "on_true": [
+        "184",
+        0
+      ]
+    },
+    "class_type": "ComfySwitchNode",
+    "_meta": {
+      "title": "Switch (Split Step)",
+      "cnr_id": "comfy-core",
+      "ver": "0.13.0"
+    }
+  },
+  "188": {
+    "inputs": {
+      "switch": [
+        "172",
+        0
+      ],
+      "on_false": [
+        "169",
+        0
+      ],
+      "on_true": [
+        "185",
+        0
+      ]
+    },
+    "class_type": "ComfySwitchNode",
+    "_meta": {
+      "title": "Switch (Steps)",
+      "cnr_id": "comfy-core",
+      "ver": "0.13.0"
+    }
+  },
+  "189": {
+    "inputs": {
+      "switch": [
+        "172",
+        0
+      ],
+      "on_false": [
+        "178",
+        0
+      ],
+      "on_true": [
+        "183",
+        0
+      ]
+    },
+    "class_type": "ComfySwitchNode",
+    "_meta": {
+      "title": "Switch (CFG)",
+      "cnr_id": "comfy-core",
+      "ver": "0.13.0"
+    }
+  },
+  "190": {
+    "inputs": {
+      "shift": 5.000000000000001,
+      "model": [
+        "191",
+        0
+      ]
+    },
+    "class_type": "ModelSamplingSD3",
+    "_meta": {
+      "title": "ModelSamplingSD3",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.45"
+    }
+  },
+  "191": {
+    "inputs": {
+      "switch": [
+        "172",
+        0
+      ],
+      "on_false": [
+        "195",
+        0
+      ],
+      "on_true": [
+        "179",
+        0
+      ]
+    },
+    "class_type": "ComfySwitchNode",
+    "_meta": {
+      "title": "Switch (Model)",
+      "cnr_id": "comfy-core",
+      "ver": "0.13.0"
+    }
+  },
+  "192": {
+    "inputs": {
+      "value": 2
+    },
+    "class_type": "PrimitiveFloat",
+    "_meta": {
+      "title": "Float (Duration)",
+      "cnr_id": "comfy-core",
+      "ver": "0.19.1"
+    }
+  },
+  "193": {
+    "inputs": {
+      "value": 16
+    },
+    "class_type": "PrimitiveFloat",
+    "_meta": {
+      "title": "Float (FPS)",
+      "cnr_id": "comfy-core",
+      "ver": "0.19.1"
+    }
+  },
+  "194": {
+    "inputs": {
+      "expression": "floor (a * b + 1)",
+      "values.a": [
+        "192",
+        0
+      ],
+      "values.b": [
+        "193",
+        0
+      ]
+    },
+    "class_type": "ComfyMathExpression",
+    "_meta": {
+      "title": "Math Expression",
+      "cnr_id": "comfy-core",
+      "ver": "0.19.1"
+    }
+  },
+  "195": {
+    "inputs": {
+      "unet_name": "Wan2.2-I2V-A14B-LowNoise-Q3_K_M.gguf"
+    },
+    "class_type": "UnetLoaderGGUF",
+    "_meta": {
+      "title": "Unet Loader (GGUF)"
+    }
+  },
+  "196": {
+    "inputs": {
+      "unet_name": "Wan2.2-I2V-A14B-HighNoise-Q3_K_M.gguf"
+    },
+    "class_type": "UnetLoaderGGUF",
+    "_meta": {
+      "title": "Unet Loader (GGUF)"
+    }
+  },
+  "197": {
+    "inputs": {
+      "filename_prefix": "video/Dan_Clip",
+      "format": "mp4",
+      "codec": "h264",
+      "video": [
+        "166",
+        0
+      ]
+    },
+    "class_type": "SaveVideo",
+    "_meta": {
+      "title": "Save Video",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.45"
+    }
+  }
+}
