@@ -15,9 +15,9 @@ BUILD_DIR.mkdir(parents=True, exist_ok=True)
 WORKFLOW_PATH = REPO_DIR / "Workflow.json"
 
 CHARACTER_IMAGES = {
-    "dan": "dan.png",
-    "dan_alt": "dan_alt.png",
-    "girlfriend": "girlfriend.png",
+    "dan": "Dan.png",
+    "dan_alt": "Also Dan.png",
+    "girlfriend": "Dan's Girlfriend.png",
 }
 
 
@@ -45,8 +45,12 @@ def queue_comfy_prompt(workflow: dict) -> str:
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"ComfyUI rejected prompt: {body}") from e
     return data["prompt_id"]
 
 
@@ -70,167 +74,4 @@ def find_output_video(history_entry: dict, comfy_root: Path) -> Path:
                     candidate = comfy_root / "output" / subfolder / filename
                     if candidate.exists():
                         return candidate
-    raise FileNotFoundError("Could not find rendered clip in ComfyUI output.")
-
-
-def prepare_scene_clip(raw_clip: Path, out_clip: Path, target_sec: float, fps: int = 30) -> None:
-    """
-    Upscales each 480x832 clip to 1080x1920 with gentle forward zoom/motion
-    rather than hard forward-then-reverse ping-pong loops.
-    """
-    vf = (
-        f"scale=1080:1920:flags=lanczos,"
-        f"zoompan=z='min(zoom+0.0007,1.08)':d=1:s=1080x1920:fps={fps},"
-        f"setsar=1,format=yuv420p"
-    )
-    cmd = [
-        "ffmpeg",
-        "-y",
-        "-stream_loop",
-        "-1",
-        "-i",
-        str(raw_clip),
-        "-t",
-        f"{target_sec:.3f}",
-        "-vf",
-        vf,
-        "-an",
-        "-c:v",
-        "libx264",
-        "-preset",
-        "fast",
-        "-crf",
-        "20",
-        str(out_clip),
-    ]
-    subprocess.run(cmd, check=True)
-
-
-def concat_scenes_with_xfade(scene_files: list[Path], out_video: Path, fade_sec: float = 0.25) -> None:
-    if not scene_files:
-        raise ValueError("No scene clips to concatenate.")
-    if len(scene_files) == 1:
-        subprocess.run(
-            ["ffmpeg", "-y", "-i", str(scene_files[0]), "-c", "copy", str(out_video)],
-            check=True,
-        )
-        return
-
-    inputs: list[str] = []
-    for f in scene_files:
-        inputs.extend(["-i", str(f)])
-
-    durations = [get_audio_duration(f) for f in scene_files]
-    filter_parts: list[str] = []
-    current_label = "[0:v]"
-    running_offset = 0.0
-
-    for idx in range(1, len(scene_files)):
-        running_offset += max(0.5, durations[idx - 1] - fade_sec)
-        out_label = "[vout]" if idx == len(scene_files) - 1 else f"[vx{idx}]"
-        filter_parts.append(
-            f"{current_label}[{idx}:v]xfade=transition=fade:duration={fade_sec}:offset={running_offset:.3f}{out_label}"
-        )
-        current_label = out_label
-
-    cmd = [
-        "ffmpeg",
-        "-y",
-        *inputs,
-        "-filter_complex",
-        ";".join(filter_parts),
-        "-map",
-        "[vout]",
-        "-c:v",
-        "libx264",
-        "-preset",
-        "fast",
-        "-crf",
-        "20",
-        "-pix_fmt",
-        "yuv420p",
-        str(out_video),
-    ]
-    subprocess.run(cmd, check=True)
-
-
-def escape_ffmpeg_ass_path(ass_path: Path) -> str:
-    posix_str = ass_path.resolve().as_posix()
-    escaped = posix_str.replace(":", r"\:").replace("'", r"\'")
-    return f"ass='{escaped}'"
-
-
-def main() -> None:
-    comfy_root_env = os.getenv("COMFY_ROOT")
-    if comfy_root_env:
-        comfy_root = Path(comfy_root_env)
-    else:
-        comfy_root = Path.home() / "Desktop" / "ComfyUI_windows_portable" / "ComfyUI"
-
-    plan = json.loads((BUILD_DIR / "current_plan.json").read_text(encoding="utf-8"))
-    base_wf = json.loads(WORKFLOW_PATH.read_text(encoding="utf-8"))
-    voice_mp3 = BUILD_DIR / "voiceover.mp3"
-    ass_file = BUILD_DIR / "captions.ass"
-
-    scenes = plan.get("scenes", [])
-    total_sec = get_audio_duration(voice_mp3) + 0.6
-    per_scene_sec = total_sec / max(1, len(scenes))
-
-    prepared_clips: list[Path] = []
-    for idx, scene in enumerate(scenes):
-        wf = copy.deepcopy(base_wf)
-        char_key = scene.get("character", "dan")
-        wf["97"]["inputs"]["image"] = CHARACTER_IMAGES.get(char_key, "dan.png")
-        wf["171"]["inputs"]["text"] = scene.get(
-            "visual_prompt", "Stylized 3D character reacting naturally."
-        )
-        if "181" in wf and "noise_seed" in wf["181"]["inputs"]:
-            wf["181"]["inputs"]["noise_seed"] = random.randint(1, 2**50)
-
-        prompt_id = queue_comfy_prompt(wf)
-        hist = wait_for_comfy_output(prompt_id)
-        raw_clip = find_output_video(hist, comfy_root)
-
-        out_clip = BUILD_DIR / f"scene_{idx:02d}.mp4"
-        prepare_scene_clip(raw_clip, out_clip, target_sec=per_scene_sec)
-        prepared_clips.append(out_clip)
-
-    stitched_video = BUILD_DIR / "stitched_no_subs.mp4"
-    concat_scenes_with_xfade(prepared_clips, stitched_video)
-
-    final_video = BUILD_DIR / "final_short.mp4"
-    ass_filter = escape_ffmpeg_ass_path(ass_file)
-    subprocess.run(
-        [
-            "ffmpeg",
-            "-y",
-            "-i",
-            str(stitched_video),
-            "-i",
-            str(voice_mp3),
-            "-vf",
-            ass_filter,
-            "-map",
-            "0:v:0",
-            "-map",
-            "1:a:0",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "fast",
-            "-crf",
-            "19",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "192k",
-            "-shortest",
-            str(final_video),
-        ],
-        check=True,
-    )
-    print(f"Final Short rendered at: {final_video}")
-
-
-if __name__ == "__main__":
-    main()
+    raise FileNotFoundError("Could not find rendered clip in Com
