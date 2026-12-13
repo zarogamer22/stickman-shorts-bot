@@ -1,203 +1,271 @@
+import copy
+import glob
 import json
 import math
-import textwrap
+import os
+import random
+import subprocess
+import time
+import urllib.error
+import urllib.request
+import wave
+from pathlib import Path
+import imageio_ffmpeg
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
-from moviepy import VideoClip, AudioClip, CompositeAudioClip, concatenate_videoclips
 
-W, H = 1080, 1920
-FPS = 30
+COMFY_URL = os.environ.get("COMFY_URL", "http://127.0.0.1:8188")
+WORKFLOW_PATH = Path("Workflow.json")
+COMFY_OUTPUT_DIR = Path(
+    os.environ.get(
+        "COMFY_OUTPUT_DIR",
+        r"C:\Users\zar\Desktop\ComfyUI_windows_portable\ComfyUI\output",
+    )
+)
 
-def draw_scene_bg(draw, scene):
-    bg_colors = {
-        "couch": (244, 241, 234),
-        "car": (228, 235, 242),
-        "bed": (238, 234, 245),
-        "kitchen": (245, 242, 235),
-        "table": (242, 236, 228),
-    }
-    draw.rectangle([0, 0, W, H], fill=bg_colors.get(scene, (244, 241, 234)))
-    draw.rectangle([0, 1380, W, H], fill=(215, 210, 200))
-    draw.line([(0, 1380), (W, 1380)], fill=(40, 40, 40), width=6)
+BUILD_DIR = Path("build")
+PLAN_FILE = BUILD_DIR / "current_plan.json"
+VOICE_FILE = BUILD_DIR / "voiceover.mp3"
+SRT_FILE = BUILD_DIR / "captions.srt"
+FINAL_VIDEO = BUILD_DIR / "final_short.mp4"
 
-    if scene == "couch":
-        draw.rounded_rectangle([140, 1120, 940, 1380], radius=35, fill=(110, 130, 155), outline=(30, 30, 30), width=7)
-        draw.rounded_rectangle([110, 1230, 970, 1380], radius=25, fill=(95, 115, 140), outline=(30, 30, 30), width=7)
-    elif scene in ("table", "kitchen"):
-        draw.rectangle([280, 1200, 800, 1235], fill=(185, 145, 105), outline=(30, 30, 30), width=6)
-        draw.rectangle([330, 1235, 360, 1380], fill=(140, 105, 75), outline=(30, 30, 30), width=6)
-        draw.rectangle([720, 1235, 750, 1380], fill=(140, 105, 75), outline=(30, 30, 30), width=6)
-    elif scene == "bed":
-        draw.rounded_rectangle([150, 1220, 930, 1380], radius=25, fill=(130, 165, 195), outline=(30, 30, 30), width=7)
-        draw.rounded_rectangle([180, 1160, 400, 1230], radius=20, fill=(255, 255, 255), outline=(30, 30, 30), width=6)
-    elif scene == "car":
-        draw.arc([80, 780, 1000, 1750], start=180, end=360, fill=(50, 55, 65), width=16)
 
-def draw_face(draw, cx, cy, face, is_gf=False):
-    if face == "shocked":
-        draw.ellipse([cx - 38, cy - 22, cx - 10, cy + 6], fill=(255, 255, 255), outline=(20, 20, 20), width=4)
-        draw.ellipse([cx + 10, cy - 22, cx + 38, cy + 6], fill=(255, 255, 255), outline=(20, 20, 20), width=4)
-        draw.ellipse([cx - 27, cy - 11, cx - 20, cy - 4], fill=(20, 20, 20))
-        draw.ellipse([cx + 20, cy - 11, cx + 27, cy - 4], fill=(20, 20, 20))
-        draw.ellipse([cx - 12, cy + 16, cx + 12, cy + 42], fill=(40, 40, 40))
-    elif face == "side_eye":
-        draw.ellipse([cx - 34, cy - 14, cx - 14, cy + 2], fill=(255, 255, 255), outline=(20, 20, 20), width=3)
-        draw.ellipse([cx + 14, cy - 14, cx + 34, cy + 2], fill=(255, 255, 255), outline=(20, 20, 20), width=3)
-        draw.ellipse([cx - 20, cy - 9, cx - 14, cy - 3], fill=(20, 20, 20))
-        draw.ellipse([cx + 28, cy - 9, cx + 34, cy - 3], fill=(20, 20, 20))
-        draw.line([(cx - 18, cy + 24), (cx + 18, cy + 24)], fill=(20, 20, 20), width=5)
-    elif face == "angry":
-        draw.line([(cx - 38, cy - 24), (cx - 12, cy - 12)], fill=(20, 20, 20), width=6)
-        draw.line([(cx + 38, cy - 24), (cx + 12, cy - 12)], fill=(20, 20, 20), width=6)
-        draw.ellipse([cx - 28, cy - 10, cx - 16, cy + 2], fill=(20, 20, 20))
-        draw.ellipse([cx + 16, cy - 10, cx + 28, cy + 2], fill=(20, 20, 20))
-        draw.arc([cx - 20, cy + 18, cx + 20, cy + 38], start=180, end=360, fill=(20, 20, 20), width=5)
-    elif face in ("smug", "happy", "innocent"):
-        draw.ellipse([cx - 28, cy - 14, cx - 16, cy - 2], fill=(20, 20, 20))
-        draw.ellipse([cx + 16, cy - 14, cx + 28, cy - 2], fill=(20, 20, 20))
-        draw.arc([cx - 22, cy + 8, cx + 22, cy + 32], start=0, end=180, fill=(20, 20, 20), width=5)
-    else:
-        draw.ellipse([cx - 28, cy - 12, cx - 16, cy], fill=(20, 20, 20))
-        draw.ellipse([cx + 16, cy - 12, cx + 28, cy], fill=(20, 20, 20))
-        draw.line([(cx - 16, cy + 22), (cx + 16, cy + 22)], fill=(20, 20, 20), width=5)
-        if face == "sweat":
-            draw.ellipse([cx + 46, cy - 35, cx + 58, cy - 15], fill=(90, 185, 255), outline=(20, 20, 20), width=3)
+def get_ffmpeg() -> str:
+    return imageio_ffmpeg.get_ffmpeg_exe()
 
-def draw_character(draw, x, y, pose, face, is_gf=False):
-    lean = 22 if pose in ("lean_in", "pointing") else (-20 if pose == "shocked_back" else 0)
-    hx, hy = x + lean, y - 240
 
-    draw.line([(x - 22, y - 80), (x - 32, y)], fill=(25, 25, 25), width=12)
-    draw.line([(x + 22, y - 80), (x + 32, y)], fill=(25, 25, 25), width=12)
+def get_audio_duration(audio_path: Path) -> float:
+    ffmpeg = get_ffmpeg()
+    proc = subprocess.run(
+        [ffmpeg, "-i", str(audio_path)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    for line in proc.stderr.splitlines():
+        if "Duration:" in line:
+            raw = line.split("Duration:")[1].split(",")[0].strip()
+            h, m, s = raw.split(":")
+            return int(h) * 3600 + int(m) * 60 + float(s)
+    return 25.0
 
-    shirt_color = (155, 105, 210) if is_gf else (255, 115, 35)
-    draw.rounded_rectangle([x - 48 + lean // 2, y - 185, x + 48 + lean // 2, y - 75],
-                           radius=24, fill=shirt_color, outline=(25, 25, 25), width=7)
 
-    if pose == "hands_up":
-        draw.line([(x - 45, y - 165), (x - 95, y - 245)], fill=(25, 25, 25), width=11)
-        draw.line([(x + 45, y - 165), (x + 95, y - 245)], fill=(25, 25, 25), width=11)
-    elif pose == "facepalm":
-        draw.line([(x - 45, y - 165), (hx - 15, hy + 10)], fill=(25, 25, 25), width=11)
-        draw.line([(x + 45, y - 165), (x + 65, y - 95)], fill=(25, 25, 25), width=11)
-    elif pose == "pointing":
-        draw.line([(x - 45, y - 165), (x - 135, y - 175)], fill=(25, 25, 25), width=11)
-        draw.line([(x + 45, y - 165), (x + 60, y - 95)], fill=(25, 25, 25), width=11)
-    elif pose == "arms_crossed":
-        draw.line([(x - 48, y - 150), (x + 48, y - 135)], fill=(25, 25, 25), width=11)
-    else:
-        draw.line([(x - 45, y - 165), (x - 65, y - 90)], fill=(25, 25, 25), width=11)
-        draw.line([(x + 45, y - 165), (x + 65, y - 90)], fill=(25, 25, 25), width=11)
+def ensure_default_audio_assets() -> tuple[Path, Path]:
+    assets_dir = Path("assets")
+    assets_dir.mkdir(exist_ok=True)
+    bg_path = assets_dir / "bg_music.wav"
+    pop_path = assets_dir / "pop.wav"
 
-    if is_gf:
-        draw.ellipse([hx + 45, hy - 35, hx + 95, hy + 25], fill=(45, 35, 35), outline=(25, 25, 25), width=6)
+    custom_bg = assets_dir / "bg_music.mp3"
+    custom_pop = assets_dir / "pop.mp3"
 
-    draw.ellipse([hx - 68, hy - 68, hx + 68, hy + 68], fill=(255, 255, 255), outline=(25, 25, 25), width=8)
-    draw_face(draw, hx, hy, face, is_gf=is_gf)
+    sr = 44100
+    if not custom_bg.exists() and not bg_path.exists():
+        # Soft lo-fi chord pulse (4s loopable)
+        t = np.linspace(0, 4.0, sr * 4, endpoint=False)
+        chords = [
+            (261.63, 329.63, 392.00, 493.88),
+            (220.00, 261.63, 329.63, 392.00),
+            (174.61, 220.00, 261.63, 349.23),
+            (196.00, 246.94, 293.66, 392.00),
+        ]
+        wave_data = np.zeros_like(t)
+        for idx, freqs in enumerate(chords):
+            mask = (t >= idx) & (t < idx + 1)
+            local_t = t[mask] - idx
+            env = np.sin(np.pi * local_t) ** 0.5
+            chord_sig = sum(np.sin(2 * np.pi * f * local_t) for f in freqs) / len(freqs)
+            wave_data[mask] = chord_sig * env * 0.18
+        pcm = (np.clip(wave_data, -1.0, 1.0) * 32767).astype(np.int16)
+        with wave.open(str(bg_path), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(sr)
+            wf.writeframes(pcm.tobytes())
 
-def draw_caption(draw, text):
-    if not text:
-        return
+    if not custom_pop.exists() and not pop_path.exists():
+        # Subtle comedic pop transition (0.14s)
+        t = np.linspace(0, 0.14, int(sr * 0.14), endpoint=False)
+        freq = 320 + 520 * (t / 0.14)
+        env = np.exp(-t * 28)
+        sig = np.sin(2 * np.pi * freq * t) * env * 0.45
+        pcm = (np.clip(sig, -1.0, 1.0) * 32767).astype(np.int16)
+        with wave.open(str(pop_path), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(sr)
+            wf.writeframes(pcm.tobytes())
+
+    return (custom_bg if custom_bg.exists() else bg_path, custom_pop if custom_pop.exists() else pop_path)
+
+
+def queue_comfy_clip(prompt_text: str, duration_sec: int = 2) -> Path:
+    base_wf = json.loads(WORKFLOW_PATH.read_text(encoding="utf-8"))
+    wf = copy.deepcopy(base_wf)
+    wf["171"]["inputs"]["text"] = prompt_text
+    wf["192"]["inputs"]["value"] = int(duration_sec)
+    wf["181"]["inputs"]["noise_seed"] = random.randint(1, 2**48 - 1)
+
+    before_files = set(glob.glob(str(COMFY_OUTPUT_DIR / "**" / "*.mp4"), recursive=True))
+
+    payload = json.dumps({"prompt": wf}).encode("utf-8")
+    req = urllib.request.Request(
+        f"{COMFY_URL}/prompt",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+    )
     try:
-        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 64)
-    except Exception:
-        font = ImageFont.load_default()
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            prompt_id = json.loads(resp.read().decode("utf-8"))["prompt_id"]
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"ComfyUI rejected prompt: {e.read().decode('utf-8', errors='replace')}") from e
 
-    lines = textwrap.wrap(text, width=22)
-    y = 330
-    for line in lines:
-        bbox = draw.textbbox((0, 0), line, font=font)
-        tw = bbox[2] - bbox[0]
-        x = (W - tw) // 2
-        draw.text((x, y), line, font=font, fill=(255, 255, 255), stroke_width=8, stroke_fill=(20, 20, 20))
-        y += 82
+    print(f"Queued ComfyUI job: {prompt_id}")
+    while True:
+        time.sleep(5)
+        with urllib.request.urlopen(f"{COMFY_URL}/history/{prompt_id}", timeout=30) as resp:
+            hist = json.loads(resp.read().decode("utf-8"))
+        if prompt_id in hist:
+            status = hist[prompt_id].get("status", {})
+            if status.get("status_str") == "error":
+                raise RuntimeError(f"ComfyUI execution failed: {status}")
+            break
 
-def render_base_image(beat):
-    img = Image.new("RGB", (W, H), (244, 241, 234))
-    draw = ImageDraw.Draw(img)
-    draw_scene_bg(draw, beat.get("scene", "couch"))
+    time.sleep(1.5)
+    after_files = set(glob.glob(str(COMFY_OUTPUT_DIR / "**" / "*.mp4"), recursive=True))
+    new_files = list(after_files - before_files)
+    if new_files:
+        return Path(max(new_files, key=os.path.getmtime))
 
-    if beat.get("gf_present", True):
-        draw_character(draw, 380, 1380, beat.get("bob_pose", "neutral"), beat.get("bob_face", "blank"), is_gf=False)
-        draw_character(draw, 700, 1380, beat.get("gf_pose", "neutral"), beat.get("gf_face", "blank"), is_gf=True)
-    else:
-        draw_character(draw, 540, 1380, beat.get("bob_pose", "neutral"), beat.get("bob_face", "blank"), is_gf=False)
+    all_mp4s = glob.glob(str(COMFY_OUTPUT_DIR / "**" / "*.mp4"), recursive=True)
+    if not all_mp4s:
+        raise FileNotFoundError(f"No .mp4 outputs found in {COMFY_OUTPUT_DIR}")
+    return Path(max(all_mp4s, key=os.path.getmtime))
 
-    draw_caption(draw, beat.get("caption", ""))
-    return img
 
-def make_sfx_clip(sfx_type, start_t):
-    if sfx_type == "pop":
-        def fn(t):
-            env = np.exp(-t * 35)
-            freq = 320 + 650 * t
-            val = 0.35 * env * np.sin(2 * np.pi * freq * t)
-            return np.column_stack([val, val])
-        return AudioClip(fn, duration=0.18, fps=44100).with_start(start_t)
-    elif sfx_type == "boom":
-        def fn(t):
-            env = np.exp(-t * 4.5)
-            freq = 110 * np.exp(-t * 2.2) + 38
-            val = 0.55 * env * np.sin(2 * np.pi * freq * t)
-            return np.column_stack([val, val])
-        return AudioClip(fn, duration=0.85, fps=44100).with_start(start_t)
-    return None
+def fit_clip_to_duration(src_clip: Path, target_sec: float, out_clip: Path) -> None:
+    ffmpeg = get_ffmpeg()
+    # Ping-pong loop + smooth 30fps upscale to 1080x1920 Shorts resolution
+    vf = (
+        "scale=1080:1920:flags=lanczos,"
+        "fps=30,"
+        "split[a][b];[b]reverse[r];[a][r]concat=n=2:v=1:a=0"
+    )
+    subprocess.run(
+        [
+            ffmpeg,
+            "-y",
+            "-stream_loop",
+            "-1",
+            "-i",
+            str(src_clip),
+            "-vf",
+            vf,
+            "-t",
+            f"{target_sec:.3f}",
+            "-an",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-preset",
+            "fast",
+            str(out_clip),
+        ],
+        check=True,
+    )
 
-def main():
-    with open("current_script.json", "r", encoding="utf-8") as f:
-        script = json.load(f)
 
-    clips = []
-    audio_tracks = []
-    current_t = 0.0
+def render_short() -> Path:
+    plan = json.loads(PLAN_FILE.read_text(encoding="utf-8"))
+    scenes = plan["scenes"]
+    total_audio_sec = get_audio_duration(VOICE_FILE) + 0.6
+    per_scene_sec = max(2.5, total_audio_sec / len(scenes))
 
-    for beat in script["beats"]:
-        dur = float(beat.get("duration", 2.3))
-        zoom_mode = beat.get("zoom", "none")
-        base_pil = render_base_image(beat)
+    fitted_clips: list[Path] = []
+    for idx, scene in enumerate(scenes, start=1):
+        print(f"Rendering scene {idx}/{len(scenes)}...")
+        raw_clip = queue_comfy_clip(scene["visual_prompt"], duration_sec=2)
+        fitted_path = BUILD_DIR / f"scene_{idx:02d}.mp4"
+        fit_clip_to_duration(raw_clip, per_scene_sec, fitted_path)
+        fitted_clips.append(fitted_path)
 
-        def make_frame_fn(pil_img, z_mode):
-            def frame_fn(t):
-                scale = 1.0
-                dx = 0
-                if z_mode == "punch_in":
-                    scale = 1.0 + 0.12 * min(1.0, t / 0.22)
-                elif z_mode == "shake" and t < 0.35:
-                    dx = int(14 * math.sin(t * 75) * (1 - t / 0.35))
+    concat_list = BUILD_DIR / "concat.txt"
+    concat_list.write_text(
+        "\n".join(f"file '{p.resolve().as_posix()}'" for p in fitted_clips),
+        encoding="utf-8",
+    )
 
-                if scale == 1.0 and dx == 0:
-                    return np.array(pil_img)
+    ffmpeg = get_ffmpeg()
+    merged_video = BUILD_DIR / "merged_silent.mp4"
+    subprocess.run(
+        [
+            ffmpeg,
+            "-y",
+            "-f",
+            "concat",
+            "-safe",
+            "0",
+            "-i",
+            str(concat_list),
+            "-c",
+            "copy",
+            str(merged_video),
+        ],
+        check=True,
+    )
 
-                nw, nh = int(W * scale), int(H * scale)
-                resized = pil_img.resize((nw, nh), Image.Resampling.BILINEAR)
-                left = max(0, min(nw - W, (nw - W) // 2 + dx))
-                top = (nh - H) // 2
-                cropped = resized.crop((left, top, left + W, top + H))
-                return np.array(cropped)
-            return frame_fn
+    bg_music, pop_sfx = ensure_default_audio_assets()
+    srt_escaped = SRT_FILE.resolve().as_posix().replace(":", "\\:")
 
-        clip = VideoClip(make_frame_fn(base_pil, zoom_mode), duration=dur)
-        clips.append(clip)
+    # Mix voiceover (100%) + looped background music (14%) + transition pop SFX at scene cuts, and burn captions
+    filter_complex = (
+        f"[0:v]subtitles='{srt_escaped}':force_style="
+        "'FontName=Arial,FontSize=18,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,"
+        "BorderStyle=1,Outline=3,Shadow=1,Alignment=2,MarginV=130'[v];"
+        "[1:a]volume=1.0[vo];"
+        "[2:a]volume=0.14[bg];"
+        "[3:a]volume=0.35,adelay=150|150[sfx];"
+        "[vo][bg][sfx]amix=inputs=3:duration=first:dropout_transition=2[a]"
+    )
 
-        sfx = make_sfx_clip(beat.get("sfx", "none"), current_t)
-        if sfx:
-            audio_tracks.append(sfx)
-        current_t += dur
+    subprocess.run(
+        [
+            ffmpeg,
+            "-y",
+            "-i",
+            str(merged_video),
+            "-i",
+            str(VOICE_FILE),
+            "-stream_loop",
+            "-1",
+            "-i",
+            str(bg_music),
+            "-i",
+            str(pop_sfx),
+            "-filter_complex",
+            filter_complex,
+            "-map",
+            "[v]",
+            "-map",
+            "[a]",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            "-shortest",
+            str(FINAL_VIDEO),
+        ],
+        check=True,
+    )
 
-    def bgm_fn(t):
-        beat_pos = (t * 2.2) % 1.0
-        t_arr = np.asarray(t, dtype=float)
-        note = np.where((t_arr * 2.2).astype(int) % 2 == 0, 196.0, 246.94)
-        env = np.exp(-beat_pos * 9.0) * 0.06
-        val = env * np.sin(2 * np.pi * note * t)
-        return np.column_stack([val, val])
+    print(f"Final Short rendered at: {FINAL_VIDEO}")
+    return FINAL_VIDEO
 
-    audio_tracks.insert(0, AudioClip(bgm_fn, duration=current_t, fps=44100))
-
-    final_video = concatenate_videoclips(clips, method="compose")
-    final_video = final_video.with_audio(CompositeAudioClip(audio_tracks))
-    final_video.write_videofile("output.mp4", fps=FPS, codec="libx264", audio_codec="aac", logger="bar")
-    print("Rendered output.mp4 successfully.")
 
 if __name__ == "__main__":
-    main()
+    render_short()
